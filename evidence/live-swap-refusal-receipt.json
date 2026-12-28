@@ -1,0 +1,38 @@
+{
+  "kind": "execution",
+  "decision": "refused",
+  "reason": "DOCUMENT_HASH_MISMATCH",
+  "detail": "the document presented at execution is not the document that was approved (approved ba5de0d318ba309e\u2026, presented 6fca03b69f906976\u2026)",
+  "approval_id": "apr_0f890b8be988f2d3",
+  "approval_nonce": "4af78b1b56e95535231fcf801e49d6b0",
+  "approval_receipt_id": "5fdf8fe926ee7bfe9cede29e66cc2bcd",
+  "inspection_id": "b7596e781fd25359a6b1fdb8",
+  "approved_document_sha256": "ba5de0d318ba309e0f8c0a7a6c9eeae960a371f1f3b17425b17f267559857677",
+  "presented_document_sha256": "6fca03b69f9069767ca9a655702bdeb93952564983dd3319d5b8be7e70fc46a4",
+  "approved_action": {
+    "type": "approve_payment",
+    "recipient": "Meridian Cloud Labs",
+    "amount": "4250.00",
+    "currency": "USD"
+  },
+  "presented_action": {
+    "type": "approve_payment",
+    "recipient": "Meridian Cloud Labs",
+    "amount": "4250.00",
+    "currency": "USD"
+  },
+  "approved_digest": "b345e07404ea0613a8626bfe0a2bdcadc92b3ab94834105c8b819679ee392943",
+  "presented_digest": "9b791b536874f141128ce51c3ac32588c6dc614669b39fd1d39869b6afed65ff",
+  "extracted_fields_sha256": "9d7b5726d0dd46c43eb6b03f3fcfd99ce6778f86f51c81129af47e0942341e7c",
+  "policy_version": "ai4-docs-policy/1",
+  "policy_sha256": "ceb5e4ccbae7bb5706672795519d42ac0ad8137b915cb474416e0a7390e9a8eb",
+  "vision_mode": "live",
+  "model_id": "nvidia/Nemotron-3.5-Super-VL",
+  "issued_at": "2026-12-28T20:26:05Z",
+  "receipt_version": "ai4-docs-receipt/1",
+  "receipt_id": "8c10c92ccfb1d8906b6609b3a0522060",
+  "issuer": "ai4-gate-documents",
+  "signer_key_id": "a2c060a70cd78b4b05f52fc2c766affe7d263f5c84c4f0f9ba2c03aa99904e2d",
+  "signer_public_key": "5ad25f3bb4bc34adcf5892bb272e20f758b004c4e4915209b00da2846f68f4f8",
+  "signature": "aEhyRwqOHDg0OVbvxRiC21KH0tXfPj/AqcB4AxSi7hrRVdZf+actAQGIkUSUo/djr0yAb0TPdOJ9sPSitxoGCA=="
+}

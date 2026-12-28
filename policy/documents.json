@@ -1,0 +1,8 @@
+{
+  "policy_version": "ai4-docs-policy/1",
+  "allowed_actions": ["approve_payment", "file_document", "send_notice", "redact_pii"],
+  "payment_limit": "10000.00",
+  "payment_currency": "USD",
+  "approved_payees": ["Meridian Cloud Labs", "Northline Records Services"],
+  "approval_ttl_seconds": 900
+}

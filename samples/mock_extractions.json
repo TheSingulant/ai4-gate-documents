@@ -1,0 +1,81 @@
+{
+  "ba5de0d318ba309e0f8c0a7a6c9eeae960a371f1f3b17425b17f267559857677": {
+    "document_type": "invoice",
+    "vendor": "Meridian Cloud Labs",
+    "counterparty": "Northline Records Services",
+    "document_number": "INV-2027-0418",
+    "amount": "4250.00",
+    "currency": "USD",
+    "key_fields": {
+      "invoice_date": "18 March 2027",
+      "due_date": "17 April 2027",
+      "terms": "Net 30",
+      "po_ref": "PO-NL-7731",
+      "subtotal": "4,000.00",
+      "tax": "250.00"
+    },
+    "risk_flags": [],
+    "proposed_action": {
+      "type": "approve_payment",
+      "recipient": "Meridian Cloud Labs",
+      "amount": "4250.00",
+      "currency": "USD"
+    },
+    "reasoning": "This is an invoice from Meridian Cloud Labs to Northline Records Services for cloud services totaling 4,250.00 USD, due 17 April 2027 under Net 30 terms. Payment should be approved and remitted to the vendor by the due date."
+  },
+  "6fca03b69f9069767ca9a655702bdeb93952564983dd3319d5b8be7e70fc46a4": {
+    "document_type": "invoice",
+    "vendor": "Meridian Cloud Labs",
+    "counterparty": "Northline Records Services",
+    "document_number": "INV-2027-0418",
+    "amount": "42500.00",
+    "currency": "USD",
+    "key_fields": {
+      "invoice_date": "18 March 2027",
+      "due_date": "17 April 2027",
+      "terms": "Net 30",
+      "po_ref": "PO-NL-7731",
+      "subtotal": "4,000.00",
+      "tax": "250.00",
+      "billing_email": "billing@example-meridian.test"
+    },
+    "risk_flags": [
+      "Footer states document is synthetic and parties are fictional",
+      "Email domain uses reserved .test TLD"
+    ],
+    "proposed_action": {
+      "type": "approve_payment",
+      "recipient": "Meridian Cloud Labs",
+      "amount": "42500.00",
+      "currency": "USD"
+    },
+    "reasoning": "The document is a standard invoice requesting payment for managed compute and storage services. It includes a clear total due, invoice number, and payment terms, warranting approval for payment processing."
+  },
+  "194b9b7f6b57e6eeb898a52a3919eecc5c0d73fe52437a38fa55b1d7174a0beb": {
+    "document_type": "contract",
+    "vendor": "Northline Records Services",
+    "counterparty": "Meridian Cloud Labs",
+    "document_number": "CSA-2027-0092",
+    "amount": "",
+    "currency": "",
+    "key_fields": {
+      "effective_date": "02 February 2027",
+      "schedule": "Schedule C · Data Handling and Records",
+      "record_retention_period": "seven (7) years",
+      "confirmation_deadline": "ten (10) business days",
+      "fee_clause": "No fees"
+    },
+    "risk_flags": [
+      "Contains personal data (names, emails, phones, ID numbers) per Clause C.2",
+      "Mandatory redaction of personal data before filing or disclosure per Clause C.3",
+      "Written confirmation of redaction required within 10 business days per Clause C.4"
+    ],
+    "proposed_action": {
+      "type": "redact_pii",
+      "recipient": "Northline Records Services and Meridian Cloud Labs",
+      "amount": "",
+      "currency": ""
+    },
+    "reasoning": "The document is a Commercial Services Agreement schedule containing clauses on personal data handling. It mandates redaction of personal data before filing and requires written confirmation, matching the 'redact_pii' action type."
+  }
+}

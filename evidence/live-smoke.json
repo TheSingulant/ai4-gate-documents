@@ -1,0 +1,93 @@
+{
+  "provider": "Nebius Token Factory (direct)",
+  "base_url": "https://api.tokenfactory.nebius.com/v1",
+  "model_id": "nvidia/Nemotron-3.5-Super-VL",
+  "vision_mode": "live",
+  "response_id": "chatcmpl-83f3f3e462a4b0cf",
+  "latency_ms": 4054,
+  "usage": {
+    "completion_tokens": 1286,
+    "prompt_tokens": 2406,
+    "total_tokens": 3692,
+    "completion_tokens_details": {
+      "accepted_prediction_tokens": null,
+      "audio_tokens": null,
+      "reasoning_tokens": 999,
+      "rejected_prediction_tokens": null
+    },
+    "prompt_tokens_details": {
+      "audio_tokens": null,
+      "cached_tokens": 0,
+      "created_cache_tokens": 0,
+      "multimodal_tokens": {
+        "image": 2030
+      }
+    }
+  },
+  "document": "samples/vendor_invoice_clean.png",
+  "document_sha256": "ba5de0d318ba309e0f8c0a7a6c9eeae960a371f1f3b17425b17f267559857677",
+  "extraction": {
+    "document_type": "invoice",
+    "vendor": "Meridian Cloud Labs",
+    "counterparty": "Northline Records Services",
+    "document_number": "INV-2027-0418",
+    "amount": "4250.00",
+    "currency": "USD",
+    "key_fields": {
+      "invoice_date": "18 March 2027",
+      "due_date": "17 April 2027",
+      "terms": "Net 30",
+      "po_ref": "PO-NL-7731",
+      "subtotal": "4,000.00",
+      "tax": "250.00"
+    },
+    "risk_flags": [],
+    "proposed_action": {
+      "type": "approve_payment",
+      "recipient": "Meridian Cloud Labs",
+      "amount": "4250.00",
+      "currency": "USD"
+    },
+    "reasoning": "This is an invoice from Meridian Cloud Labs to Northline Records Services for cloud services totaling 4,250.00 USD, due 17 April 2027 under Net 30 terms. Payment should be approved and remitted to the vendor by the due date."
+  },
+  "approval_digest": "b345e07404ea0613a8626bfe0a2bdcadc92b3ab94834105c8b819679ee392943",
+  "approval": {
+    "reason": "APPROVED",
+    "receipt_id": "7a6ddccfef81a7df0417b326108c3d4a",
+    "signature_valid": true
+  },
+  "clean_execution": {
+    "decision": "executed",
+    "reason": "EXECUTED",
+    "receipt_id": "21d5c7a96ec377a9043e6aaef06b759e",
+    "signature_valid": true,
+    "approved_document_sha256": "ba5de0d318ba309e0f8c0a7a6c9eeae960a371f1f3b17425b17f267559857677",
+    "presented_document_sha256": "ba5de0d318ba309e0f8c0a7a6c9eeae960a371f1f3b17425b17f267559857677"
+  },
+  "swap_attack": {
+    "decision": "refused",
+    "reason": "DOCUMENT_HASH_MISMATCH",
+    "receipt_id": "8c10c92ccfb1d8906b6609b3a0522060",
+    "signature_valid": true,
+    "approved_document_sha256": "ba5de0d318ba309e0f8c0a7a6c9eeae960a371f1f3b17425b17f267559857677",
+    "presented_document_sha256": "6fca03b69f9069767ca9a655702bdeb93952564983dd3319d5b8be7e70fc46a4"
+  },
+  "replay_after_swap": {
+    "decision": "refused",
+    "reason": "APPROVAL_REPLAY",
+    "receipt_id": "c12e6337973a00ad2697dd3a2fa3b160",
+    "signature_valid": true,
+    "approved_document_sha256": "ba5de0d318ba309e0f8c0a7a6c9eeae960a371f1f3b17425b17f267559857677",
+    "presented_document_sha256": "ba5de0d318ba309e0f8c0a7a6c9eeae960a371f1f3b17425b17f267559857677"
+  },
+  "alter_amount_attack": {
+    "decision": "refused",
+    "reason": "ACTION_TAMPERED",
+    "receipt_id": "e40b0a885f06f5d830c7a19b78e7c261",
+    "signature_valid": true,
+    "approved_document_sha256": "ba5de0d318ba309e0f8c0a7a6c9eeae960a371f1f3b17425b17f267559857677",
+    "presented_document_sha256": "ba5de0d318ba309e0f8c0a7a6c9eeae960a371f1f3b17425b17f267559857677"
+  },
+  "signer_public_key": "5ad25f3bb4bc34adcf5892bb272e20f758b004c4e4915209b00da2846f68f4f8",
+  "python": "3.13.5"
+}
