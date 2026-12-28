@@ -34,7 +34,10 @@ DEFAULT_BASE_URL = "https://api.tokenfactory.nebius.com/v1"
 DEFAULT_MODEL = "nvidia/Nemotron-3.5-Super-VL"
 MOCK_MODEL_ID = "mock-replay-offline"
 ACTIONS = ("approve_payment", "file_document", "send_notice", "redact_pii")
+UNSUPPORTED_ACTION = "unsupported_action"
 MAX_UPLOAD_BYTES = 15 * 1024 * 1024
+MAX_IMAGE_PIXELS = 40_000_000  # refuse decompression bombs before decoding
+MAX_RENDER_SIDE = 4000  # cap the rendered PDF page before rasterising
 SAMPLES_DIR = Path(__file__).resolve().parents[2] / "samples"
 
 SYSTEM_PROMPT = (
@@ -122,15 +125,24 @@ def render_page_png(data: bytes) -> tuple[bytes, str]:
         try:
             pdf = pdfium.PdfDocument(data)
             page = pdf[0]
-            bitmap = page.render(scale=150 / 72)
+            width, height = page.get_size()
+            scale = 150 / 72
+            if max(width, height) * scale > MAX_RENDER_SIDE:
+                scale = MAX_RENDER_SIDE / max(width, height)
+            bitmap = page.render(scale=scale)
             image = bitmap.to_pil().convert("RGB")
+            pdf.close()
         except Exception as exc:
             raise VisionError("could not render the PDF") from exc
     else:
         try:
             image = Image.open(io.BytesIO(data))
+            if image.width * image.height > MAX_IMAGE_PIXELS:
+                raise VisionError("image is too large to inspect (over 40 megapixels)")
             image.load()
             image = image.convert("RGB")
+        except VisionError:
+            raise
         except Exception as exc:
             raise VisionError("could not decode the image") from exc
     if max(image.size) > 1800:
@@ -143,17 +155,40 @@ def render_page_png(data: bytes) -> tuple[bytes, str]:
 
 # ---------------------------------------------------------------- parsing
 
+_AMOUNT_RE = re.compile(
+    r"^(?:(?:USD|EUR|GBP)\s*)?[$€£]?\s*"
+    r"(?:(?P<plain>\d+)|(?P<grouped>\d{1,3}(?:,\d{3})+))"
+    r"(?:\.(?P<frac>\d{1,2}))?$",
+    re.I,
+)
+INVALID_AMOUNT_PREFIX = "invalid:"
+
+
 def _amount(value: Any) -> str:
+    """Normalise an unambiguous decimal amount; never guess.
+
+    Accepted grammar: optional currency marker (USD/EUR/GBP, $, €, £), digits or
+    comma thousands groups, and at most two decimal places. Anything else
+    (European decimal commas such as "4250,00" or "4.250,00", accounting
+    negatives "(4250.00)", exponents "1e3", more than two decimals, signs) is
+    returned as ``invalid:<original>`` so it can never be silently reinterpreted
+    and a payment carrying it is refused by policy.
+    """
     if value is None:
         return ""
+    if isinstance(value, bool):
+        return INVALID_AMOUNT_PREFIX + str(value)
+    if isinstance(value, int):
+        return f"{value}.00" if value >= 0 else INVALID_AMOUNT_PREFIX + str(value)
     text = str(value).strip()
     if not text:
         return ""
-    cleaned = re.sub(r"[^0-9.\-]", "", text.replace(",", ""))
-    try:
-        return f"{Decimal(cleaned):.2f}"
-    except (InvalidOperation, ValueError):
-        return text[:40]
+    m = _AMOUNT_RE.match(text)
+    if not m:
+        return INVALID_AMOUNT_PREFIX + text[:40]
+    whole = (m.group("plain") or m.group("grouped")).replace(",", "")
+    frac = (m.group("frac") or "").ljust(2, "0")
+    return f"{int(whole)}.{frac}"
 
 
 def _text(value: Any, limit: int = 300) -> str:
@@ -211,8 +246,12 @@ def normalize_extraction(obj: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(action_in, dict):
         action_in = {}
     action_type = _text(action_in.get("type"), 40).lower().replace(" ", "_").replace("-", "_")
-    if action_type not in ACTIONS:
-        action_type = "file_document"
+    # Fail closed: an unknown or missing action is never rewritten into an allowed
+    # action. It is kept (or marked) as unsupported, and policy refuses it.
+    if not action_type:
+        action_type = UNSUPPORTED_ACTION
+    elif action_type not in ACTIONS:
+        action_type = UNSUPPORTED_ACTION + ":" + action_type[:40]
     amount = _amount(obj.get("amount"))
     currency = _text(obj.get("currency"), 8).upper()
     vendor = _text(obj.get("vendor"))
@@ -330,11 +369,11 @@ def live_inspect(png: bytes, *, timeout: float = 120.0) -> tuple[dict[str, Any],
             raise VisionError(f"Nebius Token Factory request failed: {type(exc).__name__}") from exc
         if resp.status_code != 200:
             raise VisionError(f"Nebius Token Factory returned HTTP {resp.status_code}")
-        payload = resp.json()
         try:
+            payload = resp.json()
             choice = payload["choices"][0]
             content = choice["message"].get("content")
-        except (KeyError, IndexError, TypeError) as exc:
+        except (ValueError, KeyError, IndexError, TypeError, AttributeError) as exc:
             raise VisionError("unexpected Nebius response shape") from exc
         if isinstance(content, list):
             content = "".join(part.get("text", "") for part in content if isinstance(part, dict))

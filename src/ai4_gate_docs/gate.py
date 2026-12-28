@@ -16,6 +16,7 @@ Lifecycle of one document:
 
 from __future__ import annotations
 
+import copy
 import os
 import threading
 import time
@@ -37,9 +38,13 @@ POLICY_LIMIT_EXCEEDED = "POLICY_LIMIT_EXCEEDED"
 APPROVAL_EXPIRED = "APPROVAL_EXPIRED"
 UNKNOWN_APPROVAL = "UNKNOWN_APPROVAL"
 UNKNOWN_INSPECTION = "UNKNOWN_INSPECTION"
+APPROVAL_DIGEST_MISMATCH = "APPROVAL_DIGEST_MISMATCH"
+PROPOSAL_INCONSISTENT = "PROPOSAL_INCONSISTENT"
+POLICY_CHANGED = "POLICY_CHANGED"
 
 REFUSAL_CODES = (DOCUMENT_HASH_MISMATCH, ACTION_TAMPERED, APPROVAL_REPLAY, POLICY_LIMIT_EXCEEDED,
-                 APPROVAL_EXPIRED, UNKNOWN_APPROVAL)
+                 APPROVAL_EXPIRED, UNKNOWN_APPROVAL, APPROVAL_DIGEST_MISMATCH,
+                 PROPOSAL_INCONSISTENT, POLICY_CHANGED)
 
 
 @dataclass
@@ -75,6 +80,38 @@ class ApprovalRecord:
     history: list[str] = field(default_factory=list)
 
 
+def _norm(text: Any) -> str:
+    return " ".join(str(text or "").split()).casefold()
+
+
+def reconcile_proposal(fields: dict[str, Any], action: dict[str, Any]) -> tuple[bool, str]:
+    """Deterministic check that a payment proposal matches what was read from the document.
+
+    For ``approve_payment`` the proposed amount, currency and recipient must equal the
+    extracted invoice amount, currency and vendor. Returns (consistent, detail).
+    """
+    if action.get("type") != "approve_payment":
+        return True, "no payment to reconcile"
+    amount = str(action.get("amount", ""))
+    doc_amount = str(fields.get("amount", ""))
+    if amount.startswith("invalid:") or doc_amount.startswith("invalid:"):
+        return False, "the amount is not an unambiguous decimal amount and needs manual review"
+    if not doc_amount:
+        return False, "no invoice amount was read from the document"
+    if amount != doc_amount:
+        return False, f"proposed payment {amount or '(none)'} differs from the invoice amount {doc_amount}"
+    currency = str(action.get("currency", "")).upper()
+    doc_currency = str(fields.get("currency", "")).upper()
+    if currency != doc_currency:
+        return False, (f"proposed currency {currency or '(none)'} differs from the invoice currency "
+                       f"{doc_currency or '(none)'}")
+    vendor = _norm(fields.get("vendor"))
+    recipient = _norm(action.get("recipient"))
+    if not vendor or recipient != vendor:
+        return False, "proposed recipient does not match the vendor read from the document"
+    return True, "proposed payment matches the invoice amount, currency and vendor"
+
+
 class DocumentGate:
     def __init__(self, signer: ReceiptSigner, policy: Policy,
                  clock: Callable[[], float] = time.time) -> None:
@@ -89,6 +126,8 @@ class DocumentGate:
     # ------------------------------------------------------------ inspection
     def register_inspection(self, inspection: Inspection, document: bytes, label: str = "") -> InspectionRecord:
         fields, action = split_extraction(inspection.extraction)
+        # Own deep copies so later mutation of caller-held objects cannot change what was approved.
+        fields, action = copy.deepcopy(fields), copy.deepcopy(action)
         record = InspectionRecord(
             inspection_id=os.urandom(12).hex(),
             document=document,
@@ -97,7 +136,7 @@ class DocumentGate:
             proposed_action=action,
             reasoning=inspection.extraction.get("reasoning", ""),
             approval_digest=approval_digest(inspection.document_sha256, fields, action,
-                                            self.policy.policy_version),
+                                            self.policy.policy_version, self.policy.digest),
             mode=inspection.mode,
             model_id=inspection.model_id,
             media_type=inspection.media_type,
@@ -117,22 +156,46 @@ class DocumentGate:
             "proposed_action": record.proposed_action,
             "proposed_action_sha256": digest_of(record.proposed_action),
             "policy_version": self.policy.policy_version,
+            "policy_sha256": self.policy.digest,
             "approval_digest": record.approval_digest,
         }
 
     # ------------------------------------------------------------ approval
-    def approve(self, inspection_id: str) -> dict[str, Any]:
+    def approve(self, inspection_id: str, expected_approval_digest: str | None = None) -> dict[str, Any]:
+        """Record the human decision on one inspection.
+
+        If ``expected_approval_digest`` is given (the digest the approver reviewed), it must
+        equal the digest recomputed from the stored inspection, otherwise approval is refused
+        with a signed ``APPROVAL_DIGEST_MISMATCH`` receipt and no approval is minted.
+        """
         record = self.inspections.get(inspection_id)
         if record is None:
             raise KeyError(UNKNOWN_INSPECTION)
         now = self.clock()
+        current_digest = approval_digest(record.document_sha256, record.extracted_fields,
+                                         record.proposed_action, self.policy.policy_version,
+                                         self.policy.digest)
         ok, detail = check_policy(self.policy, record.proposed_action)
+        if ok:
+            ok, detail = reconcile_proposal(record.extracted_fields, record.proposed_action)
+            refusal = PROPOSAL_INCONSISTENT
+        else:
+            refusal = POLICY_LIMIT_EXCEEDED
+        if current_digest != record.approval_digest:
+            ok = False
+            refusal = POLICY_CHANGED
+            detail = "the policy changed after this document was inspected; inspect it again"
+        elif expected_approval_digest is not None and expected_approval_digest != current_digest:
+            ok = False
+            refusal = APPROVAL_DIGEST_MISMATCH
+            detail = "the approval digest reviewed by the approver does not match this inspection"
         base = {
             "kind": "approval",
             "inspection_id": record.inspection_id,
             "document_sha256": record.document_sha256,
             "extracted_fields_sha256": digest_of(record.extracted_fields),
-            "action": record.proposed_action,
+            "extracted_fields": copy.deepcopy(record.extracted_fields),
+            "action": copy.deepcopy(record.proposed_action),
             "action_sha256": digest_of(record.proposed_action),
             "approval_digest": record.approval_digest,
             "policy_version": self.policy.policy_version,
@@ -142,19 +205,19 @@ class DocumentGate:
             "issued_at": rfc3339(now),
         }
         if not ok:
-            receipt = self.signer.issue({**base, "decision": "refused", "reason": POLICY_LIMIT_EXCEEDED,
+            receipt = self.signer.issue({**base, "decision": "refused", "reason": refusal,
                                          "detail": detail, "approval_id": None, "approval_nonce": None,
                                          "expires_at": None})
             self.receipts[receipt["receipt_id"]] = receipt
-            return {"approved": False, "reason": POLICY_LIMIT_EXCEEDED, "detail": detail, "receipt": receipt}
+            return {"approved": False, "reason": refusal, "detail": detail, "receipt": receipt}
         approval = ApprovalRecord(
             approval_id="apr_" + os.urandom(8).hex(),
             nonce=os.urandom(16).hex(),
             inspection_id=record.inspection_id,
             approval_digest=record.approval_digest,
             document_sha256=record.document_sha256,
-            extracted_fields=record.extracted_fields,
-            approved_action=record.proposed_action,
+            extracted_fields=copy.deepcopy(record.extracted_fields),
+            approved_action=copy.deepcopy(record.proposed_action),
             policy_version=self.policy.policy_version,
             approved_at=now,
             expires_at=now + self.policy.approval_ttl_seconds,
@@ -207,10 +270,10 @@ class DocumentGate:
             return {"executed": False, "reason": UNKNOWN_APPROVAL, "receipt": receipt}
         record = self.inspections[approval.inspection_id]
         document = record.document if presented_document is None else presented_document
-        action = dict(approval.approved_action if presented_action is None else presented_action)
+        action = copy.deepcopy(approval.approved_action if presented_action is None else presented_action)
         presented_sha = sha256_hex(document)
         presented_digest = approval_digest(presented_sha, approval.extracted_fields, action,
-                                           self.policy.policy_version)
+                                           self.policy.policy_version, self.policy.digest)
 
         decision, reason, detail = "executed", EXECUTED, "presented document and action match the approval"
         if approval.consumed:
@@ -223,14 +286,20 @@ class DocumentGate:
             decision, reason = "refused", DOCUMENT_HASH_MISMATCH
             detail = ("the document presented at execution is not the document that was approved "
                       f"(approved {approval.document_sha256[:16]}…, presented {presented_sha[:16]}…)")
-        elif digest_of(action) != digest_of(approval.approved_action) or \
-                presented_digest != approval.approval_digest:
+        elif digest_of(action) != digest_of(approval.approved_action):
             decision, reason = "refused", ACTION_TAMPERED
             detail = "the action presented at execution differs from the approved action"
+        elif presented_digest != approval.approval_digest:
+            decision, reason = "refused", POLICY_CHANGED
+            detail = "the policy in force at execution differs from the policy that was approved"
         else:
             ok, why = check_policy(self.policy, action)
             if not ok:
                 decision, reason, detail = "refused", POLICY_LIMIT_EXCEEDED, why
+            else:
+                ok, why = reconcile_proposal(approval.extracted_fields, action)
+                if not ok:
+                    decision, reason, detail = "refused", PROPOSAL_INCONSISTENT, why
 
         receipt = self._execution_receipt(now, approval, record, document, action, presented_digest,
                                           decision, reason, detail)
@@ -258,11 +327,12 @@ class DocumentGate:
             "inspection_id": record.inspection_id if record else None,
             "approved_document_sha256": approval.document_sha256 if approval else None,
             "presented_document_sha256": sha256_hex(document) if document is not None else None,
-            "approved_action": approval.approved_action if approval else None,
-            "presented_action": action,
+            "approved_action": copy.deepcopy(approval.approved_action) if approval else None,
+            "presented_action": copy.deepcopy(action),
             "approved_digest": approval.approval_digest if approval else None,
             "presented_digest": presented_digest,
             "extracted_fields_sha256": digest_of(approval.extracted_fields) if approval else None,
+            "extracted_fields": copy.deepcopy(approval.extracted_fields) if approval else None,
             "policy_version": self.policy.policy_version,
             "policy_sha256": self.policy.digest,
             "vision_mode": record.mode if record else None,

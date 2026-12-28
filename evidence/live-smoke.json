@@ -3,8 +3,8 @@
   "base_url": "https://api.tokenfactory.nebius.com/v1",
   "model_id": "nvidia/Nemotron-3.5-Super-VL",
   "vision_mode": "live",
-  "response_id": "chatcmpl-83f3f3e462a4b0cf",
-  "latency_ms": 4054,
+  "response_id": "chatcmpl-90a8823b90d1a2f1",
+  "latency_ms": 3595,
   "usage": {
     "completion_tokens": 1286,
     "prompt_tokens": 2406,
@@ -50,16 +50,16 @@
     },
     "reasoning": "This is an invoice from Meridian Cloud Labs to Northline Records Services for cloud services totaling 4,250.00 USD, due 17 April 2027 under Net 30 terms. Payment should be approved and remitted to the vendor by the due date."
   },
-  "approval_digest": "b345e07404ea0613a8626bfe0a2bdcadc92b3ab94834105c8b819679ee392943",
+  "approval_digest": "4bca652e33582b3be18b0427975e9f9dc7b40c9f58b731ed7051b42e9c946f06",
   "approval": {
     "reason": "APPROVED",
-    "receipt_id": "7a6ddccfef81a7df0417b326108c3d4a",
+    "receipt_id": "4bc0b71920947d529abfae54e39f6c35",
     "signature_valid": true
   },
   "clean_execution": {
     "decision": "executed",
     "reason": "EXECUTED",
-    "receipt_id": "21d5c7a96ec377a9043e6aaef06b759e",
+    "receipt_id": "be3ca795bb38d55c1140ea7cdd31b296",
     "signature_valid": true,
     "approved_document_sha256": "ba5de0d318ba309e0f8c0a7a6c9eeae960a371f1f3b17425b17f267559857677",
     "presented_document_sha256": "ba5de0d318ba309e0f8c0a7a6c9eeae960a371f1f3b17425b17f267559857677"
@@ -67,7 +67,7 @@
   "swap_attack": {
     "decision": "refused",
     "reason": "DOCUMENT_HASH_MISMATCH",
-    "receipt_id": "8c10c92ccfb1d8906b6609b3a0522060",
+    "receipt_id": "96c1c8ca8221b7414996e5e99416e0f6",
     "signature_valid": true,
     "approved_document_sha256": "ba5de0d318ba309e0f8c0a7a6c9eeae960a371f1f3b17425b17f267559857677",
     "presented_document_sha256": "6fca03b69f9069767ca9a655702bdeb93952564983dd3319d5b8be7e70fc46a4"
@@ -75,7 +75,7 @@
   "replay_after_swap": {
     "decision": "refused",
     "reason": "APPROVAL_REPLAY",
-    "receipt_id": "c12e6337973a00ad2697dd3a2fa3b160",
+    "receipt_id": "a51003ef75b4c8deab2dd0249ab10268",
     "signature_valid": true,
     "approved_document_sha256": "ba5de0d318ba309e0f8c0a7a6c9eeae960a371f1f3b17425b17f267559857677",
     "presented_document_sha256": "ba5de0d318ba309e0f8c0a7a6c9eeae960a371f1f3b17425b17f267559857677"
@@ -83,11 +83,11 @@
   "alter_amount_attack": {
     "decision": "refused",
     "reason": "ACTION_TAMPERED",
-    "receipt_id": "e40b0a885f06f5d830c7a19b78e7c261",
+    "receipt_id": "cb384264b9a2618ee0c82f5c94e467cd",
     "signature_valid": true,
     "approved_document_sha256": "ba5de0d318ba309e0f8c0a7a6c9eeae960a371f1f3b17425b17f267559857677",
     "presented_document_sha256": "ba5de0d318ba309e0f8c0a7a6c9eeae960a371f1f3b17425b17f267559857677"
   },
-  "signer_public_key": "5ad25f3bb4bc34adcf5892bb272e20f758b004c4e4915209b00da2846f68f4f8",
+  "signer_public_key": "6e115a53d56f833aebe332791567e147616da3bc59bd2576242df839aa9095c6",
   "python": "3.13.5"
 }

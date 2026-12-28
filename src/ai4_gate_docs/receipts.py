@@ -7,6 +7,7 @@ See RECEIPT_SPEC.md.
 
 from __future__ import annotations
 
+import copy
 import datetime as _dt
 import os
 from typing import Any
@@ -31,7 +32,7 @@ class ReceiptSigner:
         self.key_id = key_id(private_key.public_key())
 
     def issue(self, body: dict[str, Any]) -> dict[str, Any]:
-        receipt = dict(body)
+        receipt = copy.deepcopy(body)
         receipt["receipt_version"] = RECEIPT_VERSION
         receipt.setdefault("receipt_id", os.urandom(16).hex())
         receipt["issuer"] = self.issuer

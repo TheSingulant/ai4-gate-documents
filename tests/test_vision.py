@@ -52,9 +52,32 @@ def test_parse_rejects_non_json():
         vision.extract_json_object("no json here")
 
 
-def test_unknown_action_falls_back_to_filing():
+def test_unknown_action_is_not_rewritten_into_an_allowed_action():
     x = vision.normalize_extraction({"proposed_action": {"type": "wire_everything"}})
-    assert x["proposed_action"]["type"] == "file_document"
+    assert x["proposed_action"]["type"] == "unsupported_action:wire_everything"
+    missing = vision.normalize_extraction({"document_type": "invoice"})
+    assert missing["proposed_action"]["type"] == "unsupported_action"
+
+
+AMOUNT_CASES = [
+    ("4,250.00", "4250.00"), ("$4,250.00", "4250.00"), ("4250", "4250.00"), ("4250.5", "4250.50"),
+    ("USD 4,250.00", "4250.00"), ("4.250,00", "invalid:4.250,00"), ("4250,00", "invalid:4250,00"),
+    ("(4250.00)", "invalid:(4250.00)"), ("4.259", "invalid:4.259"), ("1e3", "invalid:1e3"),
+    ("-5.00", "invalid:-5.00"), ("12,34.00", "invalid:12,34.00"),
+]
+
+
+@pytest.mark.parametrize("raw,expected", AMOUNT_CASES)
+def test_amount_normalisation_never_guesses(raw, expected):
+    assert vision._amount(raw) == expected
+
+
+def test_ambiguous_amount_is_refused_by_policy():
+    from ai4_gate_docs.policy import check_policy, load_policy
+    x = vision.normalize_extraction({"amount": "4250,00", "currency": "USD", "vendor": "Meridian Cloud Labs",
+                                     "proposed_action": {"type": "approve_payment"}})
+    ok, _ = check_policy(load_policy(), x["proposed_action"])
+    assert not ok
 
 
 def test_mode_resolution(monkeypatch):

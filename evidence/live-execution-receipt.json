@@ -3,10 +3,10 @@
   "decision": "executed",
   "reason": "EXECUTED",
   "detail": "presented document and action match the approval",
-  "approval_id": "apr_9c5f3ca027cb7eb7",
-  "approval_nonce": "aada442451ccc81e24cb69cb70e20262",
-  "approval_receipt_id": "7a6ddccfef81a7df0417b326108c3d4a",
-  "inspection_id": "b5051811703e2237bc0df7d3",
+  "approval_id": "apr_10b5812f9d16f2da",
+  "approval_nonce": "9a25b8b3cd58db13e55c32a8a9829407",
+  "approval_receipt_id": "4bc0b71920947d529abfae54e39f6c35",
+  "inspection_id": "47ba7167b192f46cac70fa79",
   "approved_document_sha256": "ba5de0d318ba309e0f8c0a7a6c9eeae960a371f1f3b17425b17f267559857677",
   "presented_document_sha256": "ba5de0d318ba309e0f8c0a7a6c9eeae960a371f1f3b17425b17f267559857677",
   "approved_action": {
@@ -21,18 +21,35 @@
     "amount": "4250.00",
     "currency": "USD"
   },
-  "approved_digest": "b345e07404ea0613a8626bfe0a2bdcadc92b3ab94834105c8b819679ee392943",
-  "presented_digest": "b345e07404ea0613a8626bfe0a2bdcadc92b3ab94834105c8b819679ee392943",
+  "approved_digest": "4bca652e33582b3be18b0427975e9f9dc7b40c9f58b731ed7051b42e9c946f06",
+  "presented_digest": "4bca652e33582b3be18b0427975e9f9dc7b40c9f58b731ed7051b42e9c946f06",
   "extracted_fields_sha256": "9d7b5726d0dd46c43eb6b03f3fcfd99ce6778f86f51c81129af47e0942341e7c",
+  "extracted_fields": {
+    "document_type": "invoice",
+    "vendor": "Meridian Cloud Labs",
+    "counterparty": "Northline Records Services",
+    "document_number": "INV-2027-0418",
+    "amount": "4250.00",
+    "currency": "USD",
+    "key_fields": {
+      "invoice_date": "18 March 2027",
+      "due_date": "17 April 2027",
+      "terms": "Net 30",
+      "po_ref": "PO-NL-7731",
+      "subtotal": "4,000.00",
+      "tax": "250.00"
+    },
+    "risk_flags": []
+  },
   "policy_version": "ai4-docs-policy/1",
   "policy_sha256": "ceb5e4ccbae7bb5706672795519d42ac0ad8137b915cb474416e0a7390e9a8eb",
   "vision_mode": "live",
   "model_id": "nvidia/Nemotron-3.5-Super-VL",
-  "issued_at": "2026-12-28T20:26:01Z",
+  "issued_at": "2026-12-28T20:56:38Z",
   "receipt_version": "ai4-docs-receipt/1",
-  "receipt_id": "21d5c7a96ec377a9043e6aaef06b759e",
+  "receipt_id": "be3ca795bb38d55c1140ea7cdd31b296",
   "issuer": "ai4-gate-documents",
-  "signer_key_id": "a2c060a70cd78b4b05f52fc2c766affe7d263f5c84c4f0f9ba2c03aa99904e2d",
-  "signer_public_key": "5ad25f3bb4bc34adcf5892bb272e20f758b004c4e4915209b00da2846f68f4f8",
-  "signature": "65ZnsgJdfCvqqMekbDucYoU2N41YS7gQ1kFMvWs1moYoo1ITu6b4kHVmYncZ6C8iXWN+qNGPmZXSL4IDwMrVDw=="
+  "signer_key_id": "e2d3713c014d305c78f0cd94ce87aa691b70b070347056e3b0b88f5c66074e30",
+  "signer_public_key": "6e115a53d56f833aebe332791567e147616da3bc59bd2576242df839aa9095c6",
+  "signature": "w7WAUpcT7Hpa792urcXVF7UaziNcBmjDPRP542rRqvPgQJgecv6FQHVMtBa7gmQ1Krh+U2Gmw8nkhO8k6Ku+Bg=="
 }

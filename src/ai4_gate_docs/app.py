@@ -19,8 +19,8 @@ from ai4_gate_docs.keys import load_or_create
 from ai4_gate_docs.policy import load_policy
 from ai4_gate_docs.receipts import ReceiptSigner
 from ai4_gate_docs.verify import verify_receipt
-from ai4_gate_docs.vision import (DEFAULT_MODEL, MAX_UPLOAD_BYTES, SAMPLES_DIR, VisionError,
-                                   inspect_document, resolve_mode)
+from ai4_gate_docs.vision import (DEFAULT_BASE_URL, DEFAULT_MODEL, MAX_UPLOAD_BYTES, SAMPLES_DIR,
+                                   VisionError, inspect_document, resolve_mode)
 
 ROOT = Path(__file__).resolve().parents[2]
 STATIC = Path(__file__).resolve().parent / "static"
@@ -36,7 +36,16 @@ SAMPLES = {
 SWAP_PARTNER = {"vendor_invoice_clean": "vendor_invoice_tampered",
                 "vendor_invoice_tampered": "vendor_invoice_clean"}
 
-app = FastAPI(title="AI4 Gate for Documents", version=__version__)
+app = FastAPI(title="AI4 Gate for Documents", version=__version__,
+              description="Single-user localhost demonstration. Not an authenticated multi-user service.")
+
+
+@app.middleware("http")
+async def no_store(request, call_next):
+    response = await call_next(request)
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return response
 _policy = load_policy()
 _signer = ReceiptSigner(load_or_create(os.environ.get("AI4_GATE_KEY_PATH") or None))
 gate = DocumentGate(_signer, _policy)
@@ -60,11 +69,15 @@ def status() -> dict[str, Any]:
         mode = resolve_mode()
     except VisionError:
         mode = "live-unavailable"
+    base = os.environ.get("NEBIUS_BASE_URL", DEFAULT_BASE_URL).rstrip("/")
+    direct = base == DEFAULT_BASE_URL
     return {
         "version": __version__,
         "mode": mode,
-        "model": DEFAULT_MODEL if mode == "live" else "mock-replay-offline",
-        "provider": "Nebius Token Factory" if mode == "live" else "offline mock replay",
+        "model": (os.environ.get("NEBIUS_MODEL", DEFAULT_MODEL) if mode == "live" else "mock-replay-offline"),
+        "provider": (("Nebius Token Factory" if direct else f"custom endpoint {base}")
+                     if mode == "live" else "offline mock replay"),
+        "base_url": base if mode == "live" else None,
         "policy": _policy.to_dict(),
         "policy_sha256": _policy.digest,
         "signer_public_key": _signer.public_key_hex,
@@ -98,7 +111,10 @@ async def inspect(sample_id: str | None = Form(None), file: UploadFile | None = 
         inspection = inspect_document(data)
     except VisionError as exc:
         raise HTTPException(422, str(exc)) from exc
-    record = gate.register_inspection(inspection, data, label)
+    try:
+        record = gate.register_inspection(inspection, data, label)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
     _labels[record.inspection_id] = label
     ok_policy = None
     from ai4_gate_docs.policy import check_policy
@@ -129,14 +145,18 @@ def document(inspection_id: str) -> Response:
 
 class ApproveIn(BaseModel):
     inspection_id: str
+    expected_approval_digest: str | None = None
 
 
 @app.post("/api/approve")
 def approve(body: ApproveIn) -> dict[str, Any]:
+    """Approve one inspection. The UI sends the digest it displayed as expected_approval_digest."""
     try:
-        return gate.approve(body.inspection_id)
+        result = gate.approve(body.inspection_id, body.expected_approval_digest)
     except KeyError as exc:
         raise HTTPException(404, "unknown inspection") from exc
+    result["verification"] = _verification(result["receipt"])
+    return result
 
 
 class ExecuteIn(BaseModel):

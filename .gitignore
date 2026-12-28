@@ -7,3 +7,5 @@ __pycache__/
 keys/
 .env
 docs/screens/
+evidence/astra-review.md
+demo/work/

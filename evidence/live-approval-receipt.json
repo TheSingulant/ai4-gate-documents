@@ -1,0 +1,48 @@
+{
+  "kind": "approval",
+  "inspection_id": "47ba7167b192f46cac70fa79",
+  "document_sha256": "ba5de0d318ba309e0f8c0a7a6c9eeae960a371f1f3b17425b17f267559857677",
+  "extracted_fields_sha256": "9d7b5726d0dd46c43eb6b03f3fcfd99ce6778f86f51c81129af47e0942341e7c",
+  "extracted_fields": {
+    "document_type": "invoice",
+    "vendor": "Meridian Cloud Labs",
+    "counterparty": "Northline Records Services",
+    "document_number": "INV-2027-0418",
+    "amount": "4250.00",
+    "currency": "USD",
+    "key_fields": {
+      "invoice_date": "18 March 2027",
+      "due_date": "17 April 2027",
+      "terms": "Net 30",
+      "po_ref": "PO-NL-7731",
+      "subtotal": "4,000.00",
+      "tax": "250.00"
+    },
+    "risk_flags": []
+  },
+  "action": {
+    "type": "approve_payment",
+    "recipient": "Meridian Cloud Labs",
+    "amount": "4250.00",
+    "currency": "USD"
+  },
+  "action_sha256": "aff6ca2b74f282ca1a9e54236a063e97ea7ddd4f4bad53939cb02646a4fe9bab",
+  "approval_digest": "4bca652e33582b3be18b0427975e9f9dc7b40c9f58b731ed7051b42e9c946f06",
+  "policy_version": "ai4-docs-policy/1",
+  "policy_sha256": "ceb5e4ccbae7bb5706672795519d42ac0ad8137b915cb474416e0a7390e9a8eb",
+  "vision_mode": "live",
+  "model_id": "nvidia/Nemotron-3.5-Super-VL",
+  "issued_at": "2026-12-28T20:56:38Z",
+  "decision": "approved",
+  "reason": "APPROVED",
+  "detail": "single-use approval bound to the approval digest",
+  "approval_id": "apr_10b5812f9d16f2da",
+  "approval_nonce": "9a25b8b3cd58db13e55c32a8a9829407",
+  "expires_at": "2026-12-28T21:11:38Z",
+  "receipt_version": "ai4-docs-receipt/1",
+  "receipt_id": "4bc0b71920947d529abfae54e39f6c35",
+  "issuer": "ai4-gate-documents",
+  "signer_key_id": "e2d3713c014d305c78f0cd94ce87aa691b70b070347056e3b0b88f5c66074e30",
+  "signer_public_key": "6e115a53d56f833aebe332791567e147616da3bc59bd2576242df839aa9095c6",
+  "signature": "MvjquQlTQqonlDUedelVUe80yX5CHDgNhrpbptkg32+Jvp66AcBq1PFV4XD11mLh5cobe3r/M4NzNEQ1SKylBw=="
+}

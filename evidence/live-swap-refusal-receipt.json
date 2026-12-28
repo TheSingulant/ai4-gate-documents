@@ -3,10 +3,10 @@
   "decision": "refused",
   "reason": "DOCUMENT_HASH_MISMATCH",
   "detail": "the document presented at execution is not the document that was approved (approved ba5de0d318ba309e\u2026, presented 6fca03b69f906976\u2026)",
-  "approval_id": "apr_0f890b8be988f2d3",
-  "approval_nonce": "4af78b1b56e95535231fcf801e49d6b0",
-  "approval_receipt_id": "5fdf8fe926ee7bfe9cede29e66cc2bcd",
-  "inspection_id": "b7596e781fd25359a6b1fdb8",
+  "approval_id": "apr_8d9fbb6fd2616994",
+  "approval_nonce": "a03646dec00b08f95cecdab613ad192d",
+  "approval_receipt_id": "02aee41d0d724c553902a753ec486e24",
+  "inspection_id": "a32cd9e55a8f5a33bda9f932",
   "approved_document_sha256": "ba5de0d318ba309e0f8c0a7a6c9eeae960a371f1f3b17425b17f267559857677",
   "presented_document_sha256": "6fca03b69f9069767ca9a655702bdeb93952564983dd3319d5b8be7e70fc46a4",
   "approved_action": {
@@ -21,18 +21,35 @@
     "amount": "4250.00",
     "currency": "USD"
   },
-  "approved_digest": "b345e07404ea0613a8626bfe0a2bdcadc92b3ab94834105c8b819679ee392943",
-  "presented_digest": "9b791b536874f141128ce51c3ac32588c6dc614669b39fd1d39869b6afed65ff",
+  "approved_digest": "4bca652e33582b3be18b0427975e9f9dc7b40c9f58b731ed7051b42e9c946f06",
+  "presented_digest": "ed39c13fa50add4e9e5cb91846756e964296af7acad7e6cea55f5b088ff7ca54",
   "extracted_fields_sha256": "9d7b5726d0dd46c43eb6b03f3fcfd99ce6778f86f51c81129af47e0942341e7c",
+  "extracted_fields": {
+    "document_type": "invoice",
+    "vendor": "Meridian Cloud Labs",
+    "counterparty": "Northline Records Services",
+    "document_number": "INV-2027-0418",
+    "amount": "4250.00",
+    "currency": "USD",
+    "key_fields": {
+      "invoice_date": "18 March 2027",
+      "due_date": "17 April 2027",
+      "terms": "Net 30",
+      "po_ref": "PO-NL-7731",
+      "subtotal": "4,000.00",
+      "tax": "250.00"
+    },
+    "risk_flags": []
+  },
   "policy_version": "ai4-docs-policy/1",
   "policy_sha256": "ceb5e4ccbae7bb5706672795519d42ac0ad8137b915cb474416e0a7390e9a8eb",
   "vision_mode": "live",
   "model_id": "nvidia/Nemotron-3.5-Super-VL",
-  "issued_at": "2026-12-28T20:26:05Z",
+  "issued_at": "2026-12-28T20:56:42Z",
   "receipt_version": "ai4-docs-receipt/1",
-  "receipt_id": "8c10c92ccfb1d8906b6609b3a0522060",
+  "receipt_id": "96c1c8ca8221b7414996e5e99416e0f6",
   "issuer": "ai4-gate-documents",
-  "signer_key_id": "a2c060a70cd78b4b05f52fc2c766affe7d263f5c84c4f0f9ba2c03aa99904e2d",
-  "signer_public_key": "5ad25f3bb4bc34adcf5892bb272e20f758b004c4e4915209b00da2846f68f4f8",
-  "signature": "aEhyRwqOHDg0OVbvxRiC21KH0tXfPj/AqcB4AxSi7hrRVdZf+actAQGIkUSUo/djr0yAb0TPdOJ9sPSitxoGCA=="
+  "signer_key_id": "e2d3713c014d305c78f0cd94ce87aa691b70b070347056e3b0b88f5c66074e30",
+  "signer_public_key": "6e115a53d56f833aebe332791567e147616da3bc59bd2576242df839aa9095c6",
+  "signature": "AfjJlgeK4vHJ/YQR2T+5dvJxx+kbRcDBvv8XliOSquu8eEMUZAWA327yoaQEow7xI0MUeFyok4086X6XpDNLBg=="
 }

@@ -195,7 +195,7 @@ footer{display:flex;justify-content:space-between;padding-top:18px;border-top:1p
 
   <!-- STEP 4 -->
   <section class="step">
-    <div><div class="stepnum">04</div><h2>Offline verifier</h2><p class="desc">Every decision is an Ed25519-signed receipt. Check it here, or offline with <span class="mono">verify-receipt</span>.</p></div>
+    <div><div class="stepnum">04</div><h2>Receipt verifier</h2><p class="desc">Every decision is an Ed25519-signed receipt. Check it here with the gate, or verify it fully offline with the standalone <span class="mono">verify-receipt</span> command.</p></div>
     <div>
       <div class="row" style="margin-top:0">
         <select id="receipt-pick" style="font-family:var(--mono);font-size:13px;padding:9px;border:1px solid var(--ink);background:var(--sheet);min-width:380px"></select>
@@ -238,12 +238,24 @@ async function init() {
   $("samples").innerHTML = samples.map(s => `<button class="sample" data-id="${s.id}"><img src="${s.url}" alt="${esc(s.title)}"><div class="t">${esc(s.title)}</div><div class="c">${esc(s.caption)}</div></button>`).join("");
   document.querySelectorAll(".sample").forEach(b => b.onclick = () => {
     state.sample = b.dataset.id; state.file = null; $("file").value = "";
+    resetWorkflow();
+    $("inspect-state").textContent = "Selection changed. Inspect to start a new approval.";
     document.querySelectorAll(".sample").forEach(x => x.classList.toggle("active", x === b));
     $("inspect").disabled = false;
   });
 }
+function resetWorkflow() {
+  // A new selection invalidates whatever was inspected, approved or executed before.
+  state.generation = (state.generation || 0) + 1;
+  state.inspection = null; state.approval = null; state.attack = "none";
+  $("inspect-out").hidden = true;
+  $("inspect-err").textContent = ""; $("inspect-state").textContent = "";
+  $("bind-area").innerHTML = '<p class="muted">Inspect a document first.</p>';
+  $("exec-area").innerHTML = '<p class="muted">Approve a binding first.</p>';
+}
 $("file").onchange = (e) => {
   state.file = e.target.files[0] || null;
+  if (state.file) resetWorkflow();
   if (state.file) { state.sample = null; document.querySelectorAll(".sample").forEach(x => x.classList.remove("active")); }
   $("inspect").disabled = !(state.file || state.sample);
 };
@@ -258,11 +270,13 @@ function actionText(a) {
 }
 
 $("inspect").onclick = async () => {
+  const gen = state.generation || 0;
   $("inspect-err").textContent = ""; $("inspect-state").textContent = "Reading document…"; $("inspect").disabled = true;
   const fd = new FormData();
   if (state.sample) fd.append("sample_id", state.sample); else fd.append("file", state.file);
   try {
     const res = await api("/api/inspect", { method: "POST", body: fd });
+    if (gen !== (state.generation || 0)) { $("inspect").disabled = false; return; }
     state.inspection = res; state.approval = null;
     const x = res.vision.extraction, b = res.binding;
     $("doc-img").src = res.preview + "?t=" + Date.now();
@@ -284,7 +298,7 @@ $("inspect").onclick = async () => {
     $("inspect-state").textContent = `Done in ${res.vision.latency_ms} ms`;
     renderBinding();
     $("exec-area").innerHTML = '<p class="muted">Approve a binding first.</p>';
-  } catch (e) { $("inspect-err").textContent = e.message; $("inspect-state").textContent = ""; }
+  } catch (e) { if (gen === (state.generation || 0)) { $("inspect-err").textContent = e.message; $("inspect-state").textContent = ""; } }
   $("inspect").disabled = false;
 };
 
@@ -295,7 +309,7 @@ function renderBinding() {
       ["document_sha256", `<span class="hash">${esc(b.document_sha256)}</span>`],
       ["extracted_fields", `<span class="hash">sha256 ${esc(b.extracted_fields_sha256)}</span>`],
       ["proposed_action", `${actionText(b.proposed_action)} <span class="hash muted">· sha256 ${short(b.proposed_action_sha256)}</span>`],
-      ["policy_version", `<span class="mono">${esc(b.policy_version)}</span>`],
+      ["policy_version", `<span class="mono">${esc(b.policy_version)}</span> <span class="hash muted">· sha256 ${short(b.policy_sha256)}</span>`],
       ["approval_digest", `<span class="hash" style="font-weight:500">${esc(b.approval_digest)}</span>`],
     ])}</table>
     <div class="row"><button class="act" id="approve">Approve this exact binding</button><span class="muted small">Mints a single-use approval token bound to the digest above.</span></div>
@@ -305,8 +319,11 @@ function renderBinding() {
 
 async function approve() {
   $("approve").disabled = true;
+  const gen = state.generation || 0;
+  const inspection = state.inspection;
   try {
-    const res = await api("/api/approve", { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({ inspection_id: state.inspection.inspection_id }) });
+    const res = await api("/api/approve", { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({ inspection_id: inspection.inspection_id, expected_approval_digest: inspection.binding.approval_digest }) });
+    if (gen !== (state.generation || 0)) return;
     addReceipt(res.receipt);
     if (!res.approved) {
       state.approval = null;
@@ -344,7 +361,17 @@ function renderExecute() {
 
 async function run(kind) {
   const attack = kind === "replay" ? "none" : state.attack;
-  const res = await api("/api/execute", { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({ approval_id: state.approval.approval_id, attack }) });
+  const gen = state.generation || 0;
+  const approvalId = state.approval.approval_id;
+  $("execute").disabled = true; $("replay").disabled = true;
+  let res;
+  try {
+    res = await api("/api/execute", { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({ approval_id: approvalId, attack }) });
+  } catch (e) {
+    if (gen === (state.generation || 0)) $(kind === "replay" ? "replay-out" : "exec-out").innerHTML = `<div class="err">${esc(e.message)}</div>`;
+    return;
+  }
+  if (gen !== (state.generation || 0)) return;
   addReceipt(res.receipt);
   const r = res.receipt;
   const ok = res.executed;

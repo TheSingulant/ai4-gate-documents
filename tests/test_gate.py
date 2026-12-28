@@ -85,7 +85,9 @@ def test_policy_limit_refused_at_execution(gate):
     gate.policy = Policy(p.policy_version, p.allowed_actions, Decimal("1000.00"), p.payment_currency,
                          p.approved_payees, p.approval_ttl_seconds)
     out = gate.execute(aid)
-    assert out["reason"] == G.POLICY_LIMIT_EXCEEDED
+    # The policy digest is part of the approval binding, so a changed mandate invalidates the approval.
+    assert out["reason"] == G.POLICY_CHANGED
+    assert verify_receipt(out["receipt"], gate.signer.public_key_hex).valid
 
 
 def test_unapproved_payee_refused(gate):

@@ -21,7 +21,7 @@ from ai4_gate_docs.keys import load_or_create  # noqa: E402
 from ai4_gate_docs.policy import load_policy  # noqa: E402
 from ai4_gate_docs.receipts import ReceiptSigner  # noqa: E402
 from ai4_gate_docs.verify import verify_receipt  # noqa: E402
-from ai4_gate_docs.vision import DEFAULT_BASE_URL, inspect_document  # noqa: E402
+from ai4_gate_docs.vision import DEFAULT_BASE_URL, DEFAULT_MODEL, inspect_document  # noqa: E402
 
 
 def main() -> int:
@@ -37,7 +37,7 @@ def main() -> int:
     def fresh():
         ins = inspect_document(clean, "live")
         rec = gate.register_inspection(ins, clean, "vendor_invoice_clean")
-        ap = gate.approve(rec.inspection_id)
+        ap = gate.approve(rec.inspection_id, rec.approval_digest)
         return ins, rec, ap
 
     ins, rec, ap = fresh()
@@ -56,9 +56,10 @@ def main() -> int:
                 "approved_document_sha256": r["approved_document_sha256"],
                 "presented_document_sha256": r["presented_document_sha256"]}
 
+    base_url = os.environ.get("NEBIUS_BASE_URL", DEFAULT_BASE_URL).rstrip("/")
     report = {
-        "provider": "Nebius Token Factory (direct)",
-        "base_url": os.environ.get("NEBIUS_BASE_URL", DEFAULT_BASE_URL),
+        "provider": "Nebius Token Factory (direct)" if base_url == DEFAULT_BASE_URL else f"custom endpoint {base_url}",
+        "base_url": base_url,
         "model_id": ins.model_id,
         "vision_mode": ins.mode,
         "response_id": ins.response_id,
@@ -81,8 +82,12 @@ def main() -> int:
     out.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     (ROOT / "evidence" / "live-execution-receipt.json").write_text(json.dumps(executed["receipt"], indent=2) + "\n")
     (ROOT / "evidence" / "live-swap-refusal-receipt.json").write_text(json.dumps(swap["receipt"], indent=2) + "\n")
+    (ROOT / "evidence" / "live-approval-receipt.json").write_text(json.dumps(ap["receipt"], indent=2) + "\n")
+    # Public verification key of this recorded run (a public key, not a secret). The web app
+    # generates its own key unless AI4_GATE_KEY_PATH is set, so verify these files with this key.
+    (ROOT / "evidence" / "live-run-public-key.txt").write_text(key + "\n")
     print(json.dumps(report, indent=2, ensure_ascii=False))
-    ok = (ins.mode == "live" and executed["reason"] == "EXECUTED" and swap["reason"] == "DOCUMENT_HASH_MISMATCH"
+    ok = (ins.mode == "live" and base_url == DEFAULT_BASE_URL and ins.model_id == DEFAULT_MODEL and executed["reason"] == "EXECUTED" and swap["reason"] == "DOCUMENT_HASH_MISMATCH"
           and replay["reason"] == "APPROVAL_REPLAY" and tamper["reason"] == "ACTION_TAMPERED"
           and all(verify_receipt(x["receipt"], key).valid for x in (executed, swap, replay, tamper, ap)))
     print("LIVE SMOKE", "OK" if ok else "FAILED")
