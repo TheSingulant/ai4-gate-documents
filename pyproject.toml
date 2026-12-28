@@ -31,7 +31,7 @@ ai4-gate-documents = "ai4_gate_docs.server:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-ai4_gate_docs = ["static/*.html"]
+ai4_gate_docs = ["static/*.html", "static/*.jpg"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

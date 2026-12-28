@@ -5,5 +5,8 @@ import uvicorn
 
 
 def main() -> None:
-    uvicorn.run("ai4_gate_docs.app:app", host=os.environ.get("HOST", "127.0.0.1"),
-                port=int(os.environ.get("PORT", "8000")))
+    uvicorn.run(
+        "ai4_gate_docs.app:app",
+        host=os.environ.get("HOST", "0.0.0.0"),
+        port=int(os.environ.get("PORT", "8000")),
+    )

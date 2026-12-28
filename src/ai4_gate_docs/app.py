@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
-import json
 import os
+import secrets
+import threading
+import time
+from collections import defaultdict, deque
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -36,20 +39,88 @@ SAMPLES = {
 SWAP_PARTNER = {"vendor_invoice_clean": "vendor_invoice_tampered",
                 "vendor_invoice_tampered": "vendor_invoice_clean"}
 
+SESSION_COOKIE = "ai4_gate_session"
+MAX_SESSIONS = 400
+INSPECT_LIMIT = 40
+INSPECT_WINDOW_S = 600
+
 app = FastAPI(title="AI4 Gate for Documents", version=__version__,
-              description="Single-user localhost demonstration. Not an authenticated multi-user service.")
+              description="Public demonstration of hash-bound document approval by The Singulant / AI4.")
+
+
+class VisitorSession:
+    def __init__(self) -> None:
+        self.gate = DocumentGate(_signer, _policy)
+        self.labels: dict[str, str] = {}
+        self.touched = time.time()
+
+
+_policy = load_policy()
+_signer = ReceiptSigner(load_or_create(os.environ.get("AI4_GATE_KEY_PATH") or None))
+gate = DocumentGate(_signer, _policy)  # default gate kept for local single-user runs
+_sessions: dict[str, VisitorSession] = {}
+_session_lock = threading.Lock()
+_inspect_hits: dict[str, deque[float]] = defaultdict(deque)
+
+
+def _evict_sessions() -> None:
+    if len(_sessions) <= MAX_SESSIONS:
+        return
+    oldest = sorted(_sessions.items(), key=lambda item: item[1].touched)
+    for sid, _ in oldest[: max(1, len(_sessions) - MAX_SESSIONS)]:
+        _sessions.pop(sid, None)
+
+
+def _visitor(request: Request) -> VisitorSession:
+    existing = getattr(request.state, "visitor", None)
+    if existing is not None:
+        return existing
+    sid = request.cookies.get(SESSION_COOKIE)
+    with _session_lock:
+        if sid and sid in _sessions:
+            session = _sessions[sid]
+            session.touched = time.time()
+            request.state.visitor = session
+            return session
+        sid = secrets.token_hex(16)
+        session = VisitorSession()
+        _sessions[sid] = session
+        _evict_sessions()
+        request.state.new_session_id = sid
+        request.state.visitor = session
+        return session
+
+
+def _client_ip(request: Request) -> str:
+    if request.client and request.client.host:
+        return request.client.host
+    return "unknown"
+
+
+def _rate_limit_inspect(request: Request) -> None:
+    host = _client_ip(request)
+    if host in {"testclient", "testserver"}:
+        return
+    now = time.time()
+    hits = _inspect_hits[host]
+    while hits and now - hits[0] > INSPECT_WINDOW_S:
+        hits.popleft()
+    if len(hits) >= INSPECT_LIMIT:
+        raise HTTPException(429, "too many inspections from this address; try again later")
+    hits.append(now)
 
 
 @app.middleware("http")
 async def no_store(request, call_next):
+    if not getattr(request.state, "new_session_id", None):
+        _visitor(request)
     response = await call_next(request)
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Content-Type-Options"] = "nosniff"
+    sid = getattr(request.state, "new_session_id", None)
+    if sid:
+        response.set_cookie(SESSION_COOKIE, sid, httponly=True, samesite="lax", max_age=86400)
     return response
-_policy = load_policy()
-_signer = ReceiptSigner(load_or_create(os.environ.get("AI4_GATE_KEY_PATH") or None))
-gate = DocumentGate(_signer, _policy)
-_labels: dict[str, str] = {}
 
 
 def _sample_bytes(sample_id: str) -> bytes:
@@ -61,6 +132,14 @@ def _sample_bytes(sample_id: str) -> bytes:
 @app.get("/")
 def index() -> FileResponse:
     return FileResponse(STATIC / "index.html")
+
+
+@app.get("/og.jpg")
+def og_image() -> FileResponse:
+    path = STATIC / "og.jpg"
+    if not path.exists():
+        raise HTTPException(404, "preview image not found")
+    return FileResponse(path, media_type="image/jpeg")
 
 
 @app.get("/api/status")
@@ -98,7 +177,10 @@ def sample_file(name: str) -> FileResponse:
 
 
 @app.post("/api/inspect")
-async def inspect(sample_id: str | None = Form(None), file: UploadFile | None = File(None)) -> dict[str, Any]:
+async def inspect(request: Request, sample_id: str | None = Form(None),
+                  file: UploadFile | None = File(None)) -> dict[str, Any]:
+    _rate_limit_inspect(request)
+    session = _visitor(request)
     if sample_id:
         data = _sample_bytes(sample_id)
         label = sample_id
@@ -112,11 +194,10 @@ async def inspect(sample_id: str | None = Form(None), file: UploadFile | None = 
     except VisionError as exc:
         raise HTTPException(422, str(exc)) from exc
     try:
-        record = gate.register_inspection(inspection, data, label)
+        record = session.gate.register_inspection(inspection, data, label)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
-    _labels[record.inspection_id] = label
-    ok_policy = None
+    session.labels[record.inspection_id] = label
     from ai4_gate_docs.policy import check_policy
     ok_policy, policy_detail = check_policy(_policy, record.proposed_action)
     return {
@@ -125,7 +206,7 @@ async def inspect(sample_id: str | None = Form(None), file: UploadFile | None = 
         "preview": f"/api/documents/{record.inspection_id}",
         "media_type": record.media_type,
         "vision": inspection.to_dict(),
-        "binding": gate.binding_view(record),
+        "binding": session.gate.binding_view(record),
         "reasoning": record.reasoning,
         "policy_ok": ok_policy,
         "policy_detail": policy_detail,
@@ -134,8 +215,9 @@ async def inspect(sample_id: str | None = Form(None), file: UploadFile | None = 
 
 
 @app.get("/api/documents/{inspection_id}")
-def document(inspection_id: str) -> Response:
-    record = gate.inspections.get(inspection_id)
+def document(inspection_id: str, request: Request) -> Response:
+    session = _visitor(request)
+    record = session.gate.inspections.get(inspection_id)
     if record is None:
         raise HTTPException(404, "unknown inspection")
     from ai4_gate_docs.vision import render_page_png
@@ -149,10 +231,11 @@ class ApproveIn(BaseModel):
 
 
 @app.post("/api/approve")
-def approve(body: ApproveIn) -> dict[str, Any]:
+def approve(body: ApproveIn, request: Request) -> dict[str, Any]:
     """Approve one inspection. The UI sends the digest it displayed as expected_approval_digest."""
+    session = _visitor(request)
     try:
-        result = gate.approve(body.inspection_id, body.expected_approval_digest)
+        result = session.gate.approve(body.inspection_id, body.expected_approval_digest)
     except KeyError as exc:
         raise HTTPException(404, "unknown inspection") from exc
     result["verification"] = _verification(result["receipt"])
@@ -175,13 +258,14 @@ def _altered(action: dict[str, Any]) -> dict[str, Any]:
 
 
 @app.post("/api/execute")
-def execute(body: ExecuteIn) -> dict[str, Any]:
-    approval = gate.approvals.get(body.approval_id)
+def execute(body: ExecuteIn, request: Request) -> dict[str, Any]:
+    session = _visitor(request)
+    approval = session.gate.approvals.get(body.approval_id)
     presented_doc = None
     presented_action = None
     presented_label = None
     if approval is not None:
-        label = _labels.get(approval.inspection_id, "")
+        label = session.labels.get(approval.inspection_id, "")
         presented_label = label
         if body.attack == "swap_document":
             partner = body.swap_sample_id or SWAP_PARTNER.get(label)
@@ -193,14 +277,14 @@ def execute(body: ExecuteIn) -> dict[str, Any]:
                 # partner, so present the tampered sample invoice as the substitute document.
                 presented_doc = _sample_bytes("vendor_invoice_tampered")
                 presented_label = "vendor_invoice_tampered"
-                if presented_doc == gate.inspections[approval.inspection_id].document:
+                if presented_doc == session.gate.inspections[approval.inspection_id].document:
                     presented_doc = _sample_bytes("vendor_invoice_clean")
                     presented_label = "vendor_invoice_clean"
         elif body.attack == "alter_amount":
             presented_action = _altered(approval.approved_action)
         elif body.attack != "none":
             raise HTTPException(400, "attack must be none, swap_document or alter_amount")
-    result = gate.execute(body.approval_id, presented_doc, presented_action)
+    result = session.gate.execute(body.approval_id, presented_doc, presented_action)
     result["attack"] = body.attack
     result["presented_label"] = presented_label
     result["verification"] = _verification(result["receipt"])
@@ -225,14 +309,16 @@ def verify(body: VerifyIn) -> dict[str, Any]:
 
 
 @app.get("/api/receipts")
-def receipts() -> list[dict[str, Any]]:
+def receipts(request: Request) -> list[dict[str, Any]]:
+    session = _visitor(request)
     return [{"receipt_id": r["receipt_id"], "kind": r["kind"], "decision": r["decision"],
-             "reason": r["reason"], "issued_at": r["issued_at"]} for r in gate.receipts.values()]
+             "reason": r["reason"], "issued_at": r["issued_at"]} for r in session.gate.receipts.values()]
 
 
 @app.get("/api/receipts/{receipt_id}")
-def receipt(receipt_id: str, download: bool = False) -> Response:
-    r = gate.receipts.get(receipt_id)
+def receipt(receipt_id: str, request: Request, download: bool = False) -> Response:
+    session = _visitor(request)
+    r = session.gate.receipts.get(receipt_id)
     if r is None:
         raise HTTPException(404, "unknown receipt")
     headers = {}

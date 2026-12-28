@@ -82,3 +82,15 @@ def test_tampered_receipt_upload_fails_verification(client):
     r = dict(ap["receipt"])
     r["decision"] = "refused"
     assert not client.post("/api/verify", json={"receipt": r}).json()["valid"]
+
+
+def test_visitor_sessions_are_isolated():
+    from fastapi.testclient import TestClient
+    from ai4_gate_docs.app import app
+    a = TestClient(app)
+    b = TestClient(app)
+    ins = a.post("/api/inspect", data={"sample_id": "vendor_invoice_clean"}).json()
+    stolen = b.post("/api/approve", json={"inspection_id": ins["inspection_id"]})
+    assert stolen.status_code == 404
+    own = a.post("/api/approve", json={"inspection_id": ins["inspection_id"]})
+    assert own.status_code == 200 and own.json()["approved"]
