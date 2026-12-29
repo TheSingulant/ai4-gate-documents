@@ -39,7 +39,8 @@ h1 sup.four{font-size:.28em;top:-1.05em;margin-left:.06em;margin-right:.12em}
 .status div{padding-right:20px}
 .status div+div{border-left:1px solid var(--rule);padding-left:20px}
 .lab{font-family:var(--mono);font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--slate)}
-.val{font-weight:500;margin-top:4px;word-break:break-all}
+.val{font-weight:500;margin-top:4px;overflow-wrap:anywhere}
+.hash{font-family:var(--mono);font-size:12.5px;word-break:break-all}
 .mono{font-family:var(--mono)}
 section.step{display:grid;grid-template-columns:220px 1fr;gap:36px;padding:38px 0;border-bottom:1px solid var(--rule)}
 .stepnum{font-family:var(--serif);font-size:64px;line-height:1;color:var(--ink)}
@@ -64,7 +65,6 @@ docview{}
 .kv{width:100%;border-collapse:collapse}
 .kv td{border-top:1px solid var(--rule);padding:8px 10px 8px 0;vertical-align:top}
 .kv td:first-child{font-family:var(--mono);font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--slate);width:190px;padding-top:11px}
-.hash{font-family:var(--mono);font-size:12.5px;word-break:break-all}
 .action{font-family:var(--mono);font-size:14px}
 .flags{margin:0;padding-left:18px;color:var(--crimson)}
 .badge{display:inline-block;font-family:var(--mono);font-size:12px;letter-spacing:.14em;text-transform:uppercase;border:1px solid currentColor;padding:4px 10px}
@@ -87,6 +87,8 @@ pre{font-family:var(--mono);font-size:12px;background:var(--sheet);border:1px so
 a{color:var(--ink)}
 footer{display:flex;justify-content:space-between;padding-top:18px;border-top:1px solid var(--ink);margin-top:30px;font-family:var(--mono);font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--slate)}
 .err{color:var(--crimson);font-family:var(--mono);font-size:13px;margin-top:10px}
+.mode-note{border:1px solid var(--rule);background:var(--sheet);padding:12px 16px;margin:16px 0 0;color:var(--slate);font-size:13px}
+.mode-note strong{color:var(--ink);font-weight:600}
 @media (max-width:960px){.hero,.cols,section.step{grid-template-columns:1fr}.plate{border-left:0;padding-left:0}.samples{grid-template-columns:1fr}h1{font-size:60px}}
 </style>
 </head>
@@ -166,17 +168,18 @@ footer{display:flex;justify-content:space-between;padding-top:18px;border-top:1p
     <div><div class="lab">Policy mandate</div><div class="val" id="st-policy">…</div></div>
     <div><div class="lab">Gate signer (Ed25519)</div><div class="val hash" id="st-key">…</div></div>
   </div>
+  <p class="mode-note" id="mode-note" hidden></p>
 
   <!-- STEP 1 -->
   <section class="step">
-    <div><div class="stepnum">01</div><h2>Inspect</h2><p class="desc">Load a sample or upload a PNG, JPG or PDF page. Nemotron reads it and proposes an action.</p></div>
+    <div><div class="stepnum">01</div><h2>Inspect</h2><p class="desc" id="inspect-desc">Load a sample or upload a PNG, JPG or PDF page. Nemotron reads it and proposes an action.</p></div>
     <div>
       <div class="samples" id="samples"></div>
       <div class="drop">
         <div><div class="lab">Or upload your own</div><div class="small muted">PNG, JPEG, WebP or PDF · first page is read · max 15 MB</div></div>
         <input type="file" id="file" accept=".png,.jpg,.jpeg,.webp,.pdf,image/png,image/jpeg,application/pdf">
       </div>
-      <div class="row"><button class="act" id="inspect" disabled>Inspect with Nemotron 3.5 Super VL</button><span class="muted small" id="inspect-state"></span></div>
+      <div class="row"><button class="act" id="inspect" disabled>Inspect document</button><span class="muted small" id="inspect-state"></span></div>
       <div class="err" id="inspect-err"></div>
       <div class="cols" id="inspect-out" hidden>
         <div class="docview"><img id="doc-img" alt="Inspected document"></div>
@@ -236,7 +239,18 @@ async function api(path, opts) {
 async function init() {
   const st = await api("/api/status");
   $("st-model").textContent = st.model;
-  $("st-mode").textContent = st.mode === "live" ? "Live · " + st.provider : "Offline mock replay (no key)";
+  if (st.mode === "live") {
+    $("st-mode").textContent = "Live · " + st.provider;
+    $("inspect").textContent = "Inspect with Nemotron 3.5 Super VL";
+    $("inspect-desc").textContent = "Load a sample or upload a PNG, JPG or PDF page. Nemotron 3.5 Super VL reads it on Nebius Token Factory and proposes an action.";
+    $("mode-note").hidden = true;
+  } else {
+    $("st-mode").textContent = "Recorded replay";
+    $("inspect").textContent = "Replay recorded Nemotron extraction";
+    $("inspect-desc").textContent = "Load a sample or upload a PNG, JPG or PDF page. This demo is replaying a recorded Nemotron extraction; no live model call is made.";
+    $("mode-note").hidden = false;
+    $("mode-note").innerHTML = "<strong>Recorded replay mode.</strong> NEBIUS_API_KEY is not available, so this page uses recorded Nemotron 3.5 Super VL extractions for the sample documents. Nothing is sent to Nebius Token Factory.";
+  }
   $("st-policy").textContent = `${st.policy.policy_version} · payments ≤ ${Number(st.policy.payment_limit).toLocaleString("en-US")} ${st.policy.payment_currency}`;
   $("st-key").textContent = st.signer_public_key;
   $("st-key").title = "key id " + st.signer_key_id;
@@ -277,7 +291,7 @@ function actionText(a) {
 
 $("inspect").onclick = async () => {
   const gen = state.generation || 0;
-  $("inspect-err").textContent = ""; $("inspect-state").textContent = "Reading document…"; $("inspect").disabled = true;
+  $("inspect-err").textContent = ""; $("inspect-state").textContent = $("st-mode").textContent.indexOf("Live") === 0 ? "Reading document with Nemotron 3.5 Super VL…" : "Replaying recorded Nemotron extraction…"; $("inspect").disabled = true;
   const fd = new FormData();
   if (state.sample) fd.append("sample_id", state.sample); else fd.append("file", state.file);
   try {

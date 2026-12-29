@@ -32,6 +32,15 @@ def test_wrong_trusted_key_fails(gate):
     assert not res.valid
 
 
+def test_unknown_approval_receipt_verifies(gate):
+    receipt = gate.execute("apr_missing")["receipt"]
+    assert receipt["reason"] == "UNKNOWN_APPROVAL"
+    assert receipt["extracted_fields"] is None
+    result = verify_receipt(receipt, gate.signer.public_key_hex)
+    assert result.valid, result.errors
+    assert "Ed25519 signature valid" in result.notes
+
+
 def test_cli(gate, tmp_path):
     r = receipt(gate)
     good = tmp_path / "good.json"

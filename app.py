@@ -13,11 +13,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
 
 from ai4_gate_docs.app import app  # noqa: E402
 
+def bind_host() -> str:
+    """Local runs stay on localhost. Hosted platforms set PORT and need 0.0.0.0."""
+    if os.environ.get("HOST"):
+        return os.environ["HOST"]
+    if os.environ.get("PORT"):
+        return "0.0.0.0"
+    return "127.0.0.1"
+
+
 if __name__ == "__main__":
     import uvicorn
 
     uvicorn.run(
         app,
-        host=os.environ.get("HOST", "0.0.0.0"),
+        host=bind_host(),
         port=int(os.environ.get("PORT", "8000")),
     )

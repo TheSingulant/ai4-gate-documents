@@ -15,6 +15,7 @@ from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
 
 from ai4_gate_docs import __version__
 from ai4_gate_docs.gate import DocumentGate
@@ -41,8 +42,16 @@ SWAP_PARTNER = {"vendor_invoice_clean": "vendor_invoice_tampered",
 
 SESSION_COOKIE = "ai4_gate_session"
 MAX_SESSIONS = 400
-INSPECT_LIMIT = 40
+SESSION_IDLE_S = 1800
+MAX_SESSION_BYTES = 45 * 1024 * 1024
+MAX_SESSION_INSPECTS = 30
+INSPECT_LIMIT = 20
 INSPECT_WINDOW_S = 600
+
+
+def _live_caps() -> tuple[int, int]:
+    return (int(os.environ.get("AI4_LIVE_HOURLY_CAP", "40")),
+            int(os.environ.get("AI4_LIVE_DAILY_CAP", "200")))
 
 app = FastAPI(title="AI4 Gate for Documents", version=__version__,
               description="Public demonstration of hash-bound document approval by The Singulant / AI4.")
@@ -53,6 +62,8 @@ class VisitorSession:
         self.gate = DocumentGate(_signer, _policy)
         self.labels: dict[str, str] = {}
         self.touched = time.time()
+        self.bytes_held = 0
+        self.inspects = 0
 
 
 _policy = load_policy()
@@ -61,59 +72,99 @@ gate = DocumentGate(_signer, _policy)  # default gate kept for local single-user
 _sessions: dict[str, VisitorSession] = {}
 _session_lock = threading.Lock()
 _inspect_hits: dict[str, deque[float]] = defaultdict(deque)
+_live_hour: deque[float] = deque()
+_live_day: deque[float] = deque()
+_live_lock = threading.Lock()
+
+
+def _drop_idle_sessions(now: float) -> None:
+    stale = [sid for sid, session in _sessions.items() if now - session.touched > SESSION_IDLE_S]
+    for sid in stale:
+        _sessions.pop(sid, None)
+        _inspect_hits.pop(sid, None)
 
 
 def _evict_sessions() -> None:
+    now = time.time()
+    _drop_idle_sessions(now)
     if len(_sessions) <= MAX_SESSIONS:
         return
     oldest = sorted(_sessions.items(), key=lambda item: item[1].touched)
     for sid, _ in oldest[: max(1, len(_sessions) - MAX_SESSIONS)]:
         _sessions.pop(sid, None)
+        _inspect_hits.pop(sid, None)
 
 
-def _visitor(request: Request) -> VisitorSession:
+def _lookup_session(request: Request) -> VisitorSession | None:
     existing = getattr(request.state, "visitor", None)
     if existing is not None:
         return existing
     sid = request.cookies.get(SESSION_COOKIE)
+    if not sid:
+        return None
     with _session_lock:
-        if sid and sid in _sessions:
-            session = _sessions[sid]
-            session.touched = time.time()
-            request.state.visitor = session
-            return session
-        sid = secrets.token_hex(16)
-        session = VisitorSession()
-        _sessions[sid] = session
-        _evict_sessions()
-        request.state.new_session_id = sid
+        session = _sessions.get(sid)
+        if session is None:
+            return None
+        now = time.time()
+        if now - session.touched > SESSION_IDLE_S:
+            _sessions.pop(sid, None)
+            _inspect_hits.pop(sid, None)
+            return None
+        session.touched = now
         request.state.visitor = session
+        request.state.session_id = sid
         return session
 
 
-def _client_ip(request: Request) -> str:
-    if request.client and request.client.host:
-        return request.client.host
-    return "unknown"
+def _require_session(request: Request) -> VisitorSession:
+    session = _lookup_session(request)
+    if session is None:
+        raise HTTPException(404, "unknown inspection")
+    return session
 
 
-def _rate_limit_inspect(request: Request) -> None:
-    host = _client_ip(request)
-    if host in {"testclient", "testserver"}:
-        return
+def _ensure_session(request: Request) -> tuple[str, VisitorSession]:
+    existing = _lookup_session(request)
+    if existing is not None:
+        return request.state.session_id, existing
+    sid = secrets.token_hex(16)
+    session = VisitorSession()
+    with _session_lock:
+        _sessions[sid] = session
+        _evict_sessions()
+    request.state.new_session_id = sid
+    request.state.session_id = sid
+    request.state.visitor = session
+    return sid, session
+
+
+def _rate_limit_inspect(session_id: str) -> None:
     now = time.time()
-    hits = _inspect_hits[host]
+    hits = _inspect_hits[session_id]
     while hits and now - hits[0] > INSPECT_WINDOW_S:
         hits.popleft()
     if len(hits) >= INSPECT_LIMIT:
-        raise HTTPException(429, "too many inspections from this address; try again later")
+        raise HTTPException(429, "too many inspections in this session; try again later")
     hits.append(now)
+
+
+def _reserve_live_call() -> None:
+    now = time.time()
+    with _live_lock:
+        while _live_hour and now - _live_hour[0] > 3600:
+            _live_hour.popleft()
+        while _live_day and now - _live_day[0] > 86400:
+            _live_day.popleft()
+        hourly, daily = _live_caps()
+        if len(_live_hour) >= hourly or len(_live_day) >= daily:
+            raise HTTPException(429, "live Nemotron demo capacity reached; try again later")
+        _live_hour.append(now)
+        _live_day.append(now)
 
 
 @app.middleware("http")
 async def no_store(request, call_next):
-    if not getattr(request.state, "new_session_id", None):
-        _visitor(request)
     response = await call_next(request)
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Content-Type-Options"] = "nosniff"
@@ -179,8 +230,8 @@ def sample_file(name: str) -> FileResponse:
 @app.post("/api/inspect")
 async def inspect(request: Request, sample_id: str | None = Form(None),
                   file: UploadFile | None = File(None)) -> dict[str, Any]:
-    _rate_limit_inspect(request)
-    session = _visitor(request)
+    session_id, session = _ensure_session(request)
+    _rate_limit_inspect(session_id)
     if sample_id:
         data = _sample_bytes(sample_id)
         label = sample_id
@@ -189,8 +240,16 @@ async def inspect(request: Request, sample_id: str | None = Form(None),
         label = "upload"
     else:
         raise HTTPException(400, "provide sample_id or file")
+    if session.inspects >= MAX_SESSION_INSPECTS or session.bytes_held + len(data) > MAX_SESSION_BYTES:
+        raise HTTPException(429, "this demo session has reached its inspection limit")
     try:
-        inspection = inspect_document(data)
+        mode = resolve_mode()
+    except VisionError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    if mode == "live":
+        _reserve_live_call()
+    try:
+        inspection = await run_in_threadpool(inspect_document, data)
     except VisionError as exc:
         raise HTTPException(422, str(exc)) from exc
     try:
@@ -198,6 +257,8 @@ async def inspect(request: Request, sample_id: str | None = Form(None),
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     session.labels[record.inspection_id] = label
+    session.bytes_held += len(data)
+    session.inspects += 1
     from ai4_gate_docs.policy import check_policy
     ok_policy, policy_detail = check_policy(_policy, record.proposed_action)
     return {
@@ -216,7 +277,7 @@ async def inspect(request: Request, sample_id: str | None = Form(None),
 
 @app.get("/api/documents/{inspection_id}")
 def document(inspection_id: str, request: Request) -> Response:
-    session = _visitor(request)
+    session = _require_session(request)
     record = session.gate.inspections.get(inspection_id)
     if record is None:
         raise HTTPException(404, "unknown inspection")
@@ -233,7 +294,7 @@ class ApproveIn(BaseModel):
 @app.post("/api/approve")
 def approve(body: ApproveIn, request: Request) -> dict[str, Any]:
     """Approve one inspection. The UI sends the digest it displayed as expected_approval_digest."""
-    session = _visitor(request)
+    session = _require_session(request)
     try:
         result = session.gate.approve(body.inspection_id, body.expected_approval_digest)
     except KeyError as exc:
@@ -259,7 +320,7 @@ def _altered(action: dict[str, Any]) -> dict[str, Any]:
 
 @app.post("/api/execute")
 def execute(body: ExecuteIn, request: Request) -> dict[str, Any]:
-    session = _visitor(request)
+    session = _require_session(request)
     approval = session.gate.approvals.get(body.approval_id)
     presented_doc = None
     presented_action = None
@@ -310,14 +371,16 @@ def verify(body: VerifyIn) -> dict[str, Any]:
 
 @app.get("/api/receipts")
 def receipts(request: Request) -> list[dict[str, Any]]:
-    session = _visitor(request)
+    session = _lookup_session(request)
+    if session is None:
+        return []
     return [{"receipt_id": r["receipt_id"], "kind": r["kind"], "decision": r["decision"],
              "reason": r["reason"], "issued_at": r["issued_at"]} for r in session.gate.receipts.values()]
 
 
 @app.get("/api/receipts/{receipt_id}")
 def receipt(receipt_id: str, request: Request, download: bool = False) -> Response:
-    session = _visitor(request)
+    session = _require_session(request)
     r = session.gate.receipts.get(receipt_id)
     if r is None:
         raise HTTPException(404, "unknown receipt")

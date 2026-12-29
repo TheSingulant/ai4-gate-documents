@@ -111,4 +111,9 @@ def test_expired_approval_refused(gate):
 
 
 def test_unknown_approval(gate):
-    assert gate.execute("apr_nope")["reason"] == G.UNKNOWN_APPROVAL
+    out = gate.execute("apr_nope")
+    assert out["reason"] == G.UNKNOWN_APPROVAL
+    from ai4_gate_docs.verify import verify_receipt
+    verified = verify_receipt(out["receipt"], gate.signer.public_key_hex)
+    assert verified.valid, verified.errors
+    assert "Ed25519 signature valid" in verified.notes

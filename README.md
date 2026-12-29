@@ -78,7 +78,7 @@ Run the web app:
 ```bash
 export NEBIUS_API_KEY="..."     # optional; without it the app uses offline mock replay
 python app.py                  # http://127.0.0.1:8000
-# or: uvicorn app:app --host 0.0.0.0 --port 8000
+# or: uvicorn app:app --host 127.0.0.1 --port 8000
 ```
 
 Modes (`AI4_GATE_MODE`):
@@ -87,7 +87,7 @@ Modes (`AI4_GATE_MODE`):
 - `live`: always call Nemotron (fails if the key is missing).
 - `mock`: deterministic offline replay of recorded Nemotron extractions for the three samples (`samples/mock_extractions.json`). Tests use this mode.
 
-Optional: `NEBIUS_BASE_URL` (default `https://api.tokenfactory.nebius.com/v1`), `NEBIUS_MODEL`, `AI4_GATE_KEY_PATH` (persist the Ed25519 signing key; otherwise a new key is generated per start), `HOST` (default `0.0.0.0`), `PORT`.
+Optional: `NEBIUS_BASE_URL` (default `https://api.tokenfactory.nebius.com/v1`), `NEBIUS_MODEL`, `AI4_GATE_KEY_PATH` (persist the Ed25519 signing key; otherwise a new key is generated per start), `HOST` (default `127.0.0.1`; hosted runs that set `PORT` bind `0.0.0.0` unless `HOST` is set), `PORT`, `AI4_LIVE_HOURLY_CAP` (default 40), `AI4_LIVE_DAILY_CAP` (default 200).
 
 ## Demo walkthrough
 
@@ -168,7 +168,7 @@ tests/                          pytest suite
 
 ## Tests
 
-`python -m pytest -v`: **66 passed** (offline mock mode), covering vision parsing and the direct Nebius request shape, PDF rendering, canonical SHA-256 binding, clean execution, document swap and one-pixel edit refusal, action tamper refusal, replay refusal, policy limit refusal, approval expiry, Ed25519 signature verification (including the CLI and binding reconstruction), strict amount parsing, fail-closed unknown actions, payment-to-invoice reconciliation, reviewed-digest confirmation, and the FastAPI endpoints.
+`python -m pytest -v`: **75 passed** (offline mock mode), covering vision parsing and the direct Nebius request shape, PDF rendering, canonical SHA-256 binding, clean execution, document swap and one-pixel edit refusal, action tamper refusal, replay refusal, policy limit refusal, approval expiry, Ed25519 signature verification (including the CLI, binding reconstruction and `UNKNOWN_APPROVAL` receipts), strict amount parsing, fail-closed unknown actions, payment-to-invoice reconciliation, reviewed-digest confirmation, the FastAPI endpoints, non-blocking inspection, session isolation, live-call caps and recorded-replay UI labelling.
 
 Live end-to-end smoke test (`scripts/live_smoke.py`, recorded in [evidence/live-smoke.json](evidence/live-smoke.json)):
 

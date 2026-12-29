@@ -168,6 +168,10 @@ def check_schema(receipt: dict[str, Any], result: "Result") -> None:
 
 def check_binding(receipt: dict[str, Any], result: "Result") -> None:
     """Reconstruct the approval binding from the receipt and compare it with the signed digests."""
+    # An unknown approval id has no inspection snapshot and no binding to reconstruct.
+    if receipt.get("kind") == "execution" and receipt.get("reason") == "UNKNOWN_APPROVAL":
+        result.notes.append("UNKNOWN_APPROVAL receipt has no approval binding to reconstruct")
+        return
     fields = receipt.get("extracted_fields")
     if not isinstance(fields, dict):
         result.fail("receipt does not carry the extracted_fields snapshot needed to reconstruct the binding")

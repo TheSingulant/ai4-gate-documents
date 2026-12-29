@@ -35,6 +35,6 @@ approval_digest = SHA-256(canonical_json({
   "policy_version": ..., "policy_sha256": ...}))
 ```
 
-An `executed` receipt must show equal approved and presented document hashes, actions and digests; the verifier checks this. The verifier also checks the receipt schema and reconstructs `approval_digest` / `approved_digest` (and `presented_digest`, except for `POLICY_CHANGED`, where the execution-time policy differs) from the document hash, the `extracted_fields` snapshot, the action and the policy fields in the receipt. `--trusted-key` pins the signer; `--allow-embedded-key` is an inspection-only mode.
+An `executed` receipt must show equal approved and presented document hashes, actions and digests; the verifier checks this. The verifier also checks the receipt schema and reconstructs `approval_digest` / `approved_digest` (and `presented_digest`, except for `POLICY_CHANGED`, where the execution-time policy differs) from the document hash, the `extracted_fields` snapshot, the action and the policy fields in the receipt. An `UNKNOWN_APPROVAL` execution receipt has no approval and therefore no `extracted_fields` snapshot; the verifier accepts a valid signature on that refusal without reconstructing a binding. `--trusted-key` pins the signer; `--allow-embedded-key` is an inspection-only mode.
 
 A valid signature proves which gate key signed which decision about which exact hashes. It does not prove the action was carried out or who operated the gate.
